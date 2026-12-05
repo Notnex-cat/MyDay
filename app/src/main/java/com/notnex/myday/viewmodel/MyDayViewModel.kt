@@ -92,22 +92,28 @@ class MyDayViewModel @Inject constructor(
         flushNote() // экран закрыли раньше, чем истекла задержка: дописываем остаток
     }
 
-    fun updateScheduleItem(id: String, title: String, time: LocalTime, note: String) {
-        viewModelScope.launch { repository.updateScheduleItem(id, title, time, note) }
+    fun updateScheduleItem(
+        id: String,
+        title: String,
+        time: LocalTime,
+        note: String,
+        score: Double
+    ) {
+        viewModelScope.launch { repository.updateScheduleItem(id, title, time, note, score) }
     }
 
     fun deleteScheduleItem(id: String) {
         viewModelScope.launch { repository.deleteScheduleItem(id) }
     }
 
-    fun replaceDaySchedule(date: LocalDate, items: List<ScheduleItem>){
+    fun replaceDaySchedule(date: LocalDate, items: List<ScheduleItem>) {
         viewModelScope.launch {
             repository.replaceDaySchedule(date, items)
         }
     }
 
-    fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String) {
-        viewModelScope.launch { repository.addScheduleItem(date, task, time, note) }
+    fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String, score: Double) {
+        viewModelScope.launch { repository.addScheduleItem(date, task, time, note, score) }
     }
 
     companion object {

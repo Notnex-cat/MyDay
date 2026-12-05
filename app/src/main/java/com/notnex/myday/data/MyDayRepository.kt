@@ -136,13 +136,14 @@ class MyDayRepository @Inject constructor(
         }
     }
 
-    suspend fun updateScheduleItem(id: String, title: String, time: LocalTime, note: String) {
+    suspend fun updateScheduleItem(id: String, title: String, time: LocalTime, note: String, score: Double) {
         val updated = write {
             scheduleDao.getById(id)
                 ?.copy(
                     scheduleItem = title,
                     time = time,
                     note = note,
+                    score = score,
                     lastUpdated = System.currentTimeMillis()
                 )
                 ?.also { scheduleDao.upsert(it) }
@@ -244,13 +245,14 @@ class MyDayRepository @Inject constructor(
         const val SQL_CHUNK = 500
     }
 
-    suspend fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String) {
+    suspend fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String, score: Double) {
         val entity = ScheduleEntity(
             id = UUID.randomUUID().toString(),
             scheduleDate = date,
             time = time,
             scheduleItem = task,
             note = note,
+            score = score
         )
         write {
             // День должен существовать раньше пункта: у пункта внешний ключ на день.

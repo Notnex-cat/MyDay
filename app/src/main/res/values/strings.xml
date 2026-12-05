@@ -25,6 +25,7 @@
     <string name="schedule_item_title">Title</string>
     <string name="schedule_item_time">Time: %1$s</string>
     <string name="schedule_item_note">Note</string>
+    <string name="schedule_item_score">How did it go?</string>
     <string name="describe_your_day">Describe your day</string>
     <string name="describe_your_day_title">Describe your day</string>
     <string name="get_schedule">Get schedule</string>

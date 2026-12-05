@@ -24,6 +24,7 @@
     <string name="schedule_item_title">Название</string>
     <string name="schedule_item_time">Время: %1$s</string>
     <string name="schedule_item_note">Заметка</string>
+    <string name="schedule_item_score">Как прошло?</string>
     <string name="describe_your_day">Опиши свой день</string>
     <string name="describe_your_day_title">Опишите свой день</string>
     <string name="get_schedule">Получить расписание</string>

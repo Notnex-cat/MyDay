@@ -22,6 +22,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +33,8 @@ import com.notnex.myday.R
 import com.notnex.myday.data.TIME_FORMAT
 import com.notnex.myday.ui.theme.AppIcons
 import com.notnex.myday.ui.theme.MyDayTheme
+import com.notnex.myday.ui.theme.RatingBar
+import com.notnex.myday.ui.theme.ratingColor
 import java.time.LocalTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,7 +44,8 @@ fun ScheduleItemSheet(
     name: String,
     initialTime: LocalTime,
     initialNote: String?,
-    onSave: (String, LocalTime, String) -> Unit,
+    initialScore: Double,
+    onSave: (String, LocalTime, String, Double) -> Unit,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
@@ -49,6 +53,7 @@ fun ScheduleItemSheet(
     var input by rememberSaveable { mutableStateOf(name) }
     var time by rememberSaveable { mutableStateOf(initialTime) }
     var note by rememberSaveable { mutableStateOf(initialNote.orEmpty()) }
+    var score by rememberSaveable { mutableDoubleStateOf(initialScore) }
 
     var showTimePicker by remember { mutableStateOf(false) }
 
@@ -96,6 +101,21 @@ fun ScheduleItemSheet(
                 )
             }
 
+            // Подпись прижата к солнышкам: между полями шторки отступ sm, а эти двое — одна группа.
+            Column(verticalArrangement = Arrangement.spacedBy(MyDayTheme.spacing.xxs)) {
+                Text(
+                    text = stringResource(R.string.schedule_item_score),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                RatingBar(
+                    rating = score,
+                    onRatingChanged = { score = it },
+                    starsColor = MyDayTheme.palette.ratingColor(score)
+                        ?: MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+
             Row(modifier = Modifier.fillMaxWidth()) {
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) {
@@ -110,7 +130,7 @@ fun ScheduleItemSheet(
 
                 Button(
                     enabled = input.isNotBlank(),
-                    onClick = { onSave(input.trim(), time, note.trim()) },
+                    onClick = { onSave(input.trim(), time, note.trim(), score) },
                 ) {
                     Text(stringResource(R.string.save))
                 }

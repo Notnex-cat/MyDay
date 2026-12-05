@@ -243,8 +243,9 @@ fun SharedTransitionScope.MainScreen(
                 name = item.scheduleItem,
                 initialTime = item.time,
                 initialNote = item.note,
-                onSave = { newName, newTime, newNote ->
-                    myDayViewModel.updateScheduleItem(item.id, newName, newTime, newNote)
+                initialScore = item.score,
+                onSave = { newName, newTime, newNote, newScore ->
+                    myDayViewModel.updateScheduleItem(item.id, newName, newTime, newNote, newScore)
                     editingId = null
                 },
                 onDismiss = { editingId = null },
@@ -261,9 +262,10 @@ fun SharedTransitionScope.MainScreen(
             name = "",
             initialTime = LocalTime.now().withSecond(0).withNano(0),
             initialNote = "",
+            initialScore = NOT_RATED,
             onDelete = null,
-            onSave = { name, time, note ->
-                myDayViewModel.addScheduleItem(selectedDate, name, time, note)
+            onSave = { name, time, note, score ->
+                myDayViewModel.addScheduleItem(selectedDate, name, time, note, score)
                 addItemOpened = false
             },
             onDismiss = { addItemOpened = false },
@@ -465,7 +467,7 @@ private fun LazyListScope.scheduleItems(
                 else -> ItemState.Future
             }
 
-            val dotColor = when (state) {
+            val dotColor = MyDayTheme.palette.ratingColor(item.score) ?: when (state) {
                 ItemState.Past -> MaterialTheme.colorScheme.outlineVariant
                 ItemState.Present -> MaterialTheme.colorScheme.primaryContainer
                 ItemState.Future -> MaterialTheme.colorScheme.outline
