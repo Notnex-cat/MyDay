@@ -56,6 +56,8 @@ class MyDayViewModel @Inject constructor(
 
     fun observeDay(date: LocalDate): Flow<MyDayEntity?> = repository.observeDay(date)
 
+    fun observeSchedule(date: LocalDate): Flow<List<ScheduleEntity>> = repository.observeSchedule(date)
+
     suspend fun getDay(date: LocalDate): MyDayEntity? = repository.getDay(date)
 
     suspend fun getSchedule(date: LocalDate): List<ScheduleEntity> = repository.getSchedule(date)
