@@ -20,6 +20,7 @@
     <string name="new_reminder">Новое напоминание</string>
     <string name="create_reminder">Создать напоминание</string>
     <string name="edit_schedule_item">Редактирование пункта</string>
+    <string name="new_schedule_item">Новый пункт</string>
     <string name="schedule_item_title">Название</string>
     <string name="schedule_item_time">Время: %1$s</string>
     <string name="schedule_item_note">Заметка</string>

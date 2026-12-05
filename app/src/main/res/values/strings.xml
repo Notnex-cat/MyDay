@@ -21,6 +21,7 @@
     <string name="new_reminder">New reminder</string>
     <string name="create_reminder">Create Reminder</string>
     <string name="edit_schedule_item">Edit item</string>
+    <string name="new_schedule_item">New item</string>
     <string name="schedule_item_title">Title</string>
     <string name="schedule_item_time">Time: %1$s</string>
     <string name="schedule_item_note">Note</string>

@@ -119,6 +119,7 @@ fun SharedTransitionScope.MainScreen(
     }
 
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addItemOpened by rememberSaveable { mutableStateOf<Boolean>(false) }
 
     SideMenu(
         drawerState = drawerState,
@@ -139,6 +140,7 @@ fun SharedTransitionScope.MainScreen(
             )
         }, floatingActionButton = {
             CustomFloatingActionButton(
+                onNewItem = { addItemOpened = true },
                 navController = navController,
                 selectedDate = selectedDate,
                 fabIcon = Icons.Default.Add
@@ -233,7 +235,6 @@ fun SharedTransitionScope.MainScreen(
         }
     }
 
-
     editingId?.let { id ->
         val item = schedule.find { it.id == id }
         if (item != null) {
@@ -252,7 +253,21 @@ fun SharedTransitionScope.MainScreen(
                 }
             )
         }
+    }
 
+    if (addItemOpened) {
+        ScheduleItemSheet(
+            title = stringResource(R.string.new_schedule_item),
+            name = "",
+            initialTime = LocalTime.now().withSecond(0).withNano(0),
+            initialNote = "",
+            onDelete = null,
+            onSave = { name, time, note ->
+                myDayViewModel.addScheduleItem(selectedDate, name, time, note)
+                addItemOpened = false
+            },
+            onDismiss = { addItemOpened = false },
+        )
     }
 }
 

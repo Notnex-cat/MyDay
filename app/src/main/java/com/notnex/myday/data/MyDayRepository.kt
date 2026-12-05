@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -109,8 +110,14 @@ class MyDayRepository @Inject constructor(
                             scheduleItem = item.task,
                             lastUpdated = now
                         )
+
                         existing.time != item.time || existing.scheduleItem != item.task ->
-                            existing.copy(time = item.time, scheduleItem = item.task, lastUpdated = now)
+                            existing.copy(
+                                time = item.time,
+                                scheduleItem = item.task,
+                                lastUpdated = now
+                            )
+
                         else -> null
                     }
                 }
@@ -132,7 +139,12 @@ class MyDayRepository @Inject constructor(
     suspend fun updateScheduleItem(id: String, title: String, time: LocalTime, note: String) {
         val updated = write {
             scheduleDao.getById(id)
-                ?.copy(scheduleItem = title, time = time, note = note, lastUpdated = System.currentTimeMillis())
+                ?.copy(
+                    scheduleItem = title,
+                    time = time,
+                    note = note,
+                    lastUpdated = System.currentTimeMillis()
+                )
                 ?.also { scheduleDao.upsert(it) }
         } ?: return
         pushInBackground { uid -> cloud.setSchedule(uid, updated.toDto()) }
@@ -231,4 +243,23 @@ class MyDayRepository @Inject constructor(
         // SQLite до Android 11 принимает не больше 999 параметров в одном запросе.
         const val SQL_CHUNK = 500
     }
+
+    suspend fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String) {
+        val entity = ScheduleEntity(
+            id = UUID.randomUUID().toString(),
+            scheduleDate = date,
+            time = time,
+            scheduleItem = task,
+            note = note,
+        )
+        write {
+            // День должен существовать раньше пункта: у пункта внешний ключ на день.
+            db.withTransaction {
+                ensureDays(listOf(date))
+                scheduleDao.upsertAll(listOf(entity))
+            }
+        }
+        pushInBackground { uid -> cloud.setSchedule(uid, entity.toDto()) }
+    }
+
 }

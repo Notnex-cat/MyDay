@@ -106,6 +106,10 @@ class MyDayViewModel @Inject constructor(
         }
     }
 
+    fun addScheduleItem(date: LocalDate, task: String, time: LocalTime, note: String) {
+        viewModelScope.launch { repository.addScheduleItem(date, task, time, note) }
+    }
+
     companion object {
         const val KEY_DATE = "selected_date"
         const val NOTE_SAVE_DELAY_MS = 1500L

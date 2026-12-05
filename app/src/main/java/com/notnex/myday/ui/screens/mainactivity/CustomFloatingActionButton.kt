@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +44,7 @@ import java.time.LocalDate
 
 @Composable
 fun CustomFloatingActionButton(
+    onNewItem: () -> Unit,
     navController: NavController,
     selectedDate: LocalDate,
     fabIcon: ImageVector
@@ -93,6 +96,15 @@ fun CustomFloatingActionButton(
                     )
                     .padding(vertical = MyDayTheme.spacing.sm)
             ) {
+                TextButton(onClick = {
+                    isExpanded = false
+                    onNewItem()
+                }
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(MyDayTheme.spacing.xs))
+                    Text(stringResource(R.string.new_schedule_item))
+                }
                 TextButton(onClick = {
                     isExpanded = false
                     navController.navigate(selectedDate.toScheduleRoute())
