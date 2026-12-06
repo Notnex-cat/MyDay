@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +67,9 @@ import com.notnex.myday.ui.Settings
 import com.notnex.myday.ui.theme.MyDayTheme
 import com.notnex.myday.viewmodel.MyDayViewModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -72,11 +77,15 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.time.temporal.WeekFields
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.seconds
 
 // Полоса недель: 5 недель назад, текущая и 4 вперёд.
 private const val WEEKS_BACK = 5
 private const val WEEK_PAGES = 10
+private const val WEEK_SCROLL_MS = 450
 
 private const val DAY_PAGES = 20_000
 private const val TODAY_PAGE = DAY_PAGES / 2
@@ -163,7 +172,6 @@ fun SharedTransitionScope.MainScreen(
 
             Column(modifier = Modifier.padding(innerPadding)) {
                 WeekStrip(
-                    selectedDate = selectedDate,
                     onDateSelected = myDayViewModel::setSelectedDate,
                     pillPosition = {
                         today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
@@ -268,10 +276,9 @@ private fun MainTopBar(
 /** Листаемая полоса недель; нажатие на день выбирает его. */
 @Composable
 private fun WeekStrip(
-    selectedDate: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
     pillPosition: () -> Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(initialPage = WEEKS_BACK) { WEEK_PAGES }
     val locale = LocalConfiguration.current.locales[0]
@@ -290,20 +297,42 @@ private fun WeekStrip(
             .minusWeeks(WEEKS_BACK.toLong())
     }
 
+    LaunchedEffect(pagerState) {
+        // Неделя листается, как только таблетка ближе к дню другой недели, ещё во время свайпа:
+        // settledPage пейджера дней меняется только после долгого хвоста его анимации.
+        snapshotFlow { pillPosition().roundToLong() }
+            .map { day -> ChronoUnit.WEEKS.between(firstWeekStart, LocalDate.ofEpochDay(day)).toInt() }
+            .distinctUntilChanged()
+            .collectLatest { target ->
+                // Пружина по умолчанию проскакивает неделю слишком резко.
+                pagerState.animateScrollToPage(target, animationSpec = tween(WEEK_SCROLL_MS))
+            }
+    }
+
     HorizontalPager(state = pagerState, modifier = modifier) { page ->
         val weekStart = firstWeekStart.plusWeeks(page.toLong())
+        val weekStartDay = weekStart.toEpochDay()
+        // Таблетку рисует только её неделя, и не дальше понедельника и воскресенья:
+        // иначе на стыке недель видны обрезки с обеих страниц.
+        val pillIndex: () -> Float? = {
+            val index = pillPosition() - weekStartDay
+            if (index.roundToInt() in 0..6) index.coerceIn(0f, 6f) else null
+        }
         // Равные ячейки (weight) — «таблетка» выбранного дня одной ширины в любом месте недели.
         Box {
             // Фон дней рисуется здесь, а не в ячейках: таблетка выбранного дня едет вслед за
             // пальцем между ячейками. clipToBounds — чтобы таблетка соседней недели не заезжала
             // на эту, пока листается сама неделя.
-            Canvas(Modifier.matchParentSize().clipToBounds()) {
+            Canvas(
+                Modifier
+                    .matchParentSize()
+                    .clipToBounds()
+            ) {
                 val padding = sidePadding.toPx()
                 val inset = DayCellInset.toPx()
                 val cellWidth = (size.width - 2 * padding) / 7
                 val pillSize = Size(cellWidth - 2 * inset, size.height)
                 val corner = CornerRadius(minOf(pillSize.width, pillSize.height) / 2)
-                val weekStartDay = weekStart.toEpochDay()
 
                 // index дробный: 2.5 — таблетка посередине между средой и четвергом.
                 fun pillAt(index: Float, color: Color) = drawRoundRect(
@@ -316,7 +345,7 @@ private fun WeekStrip(
                 val todayIndex = today.toEpochDay() - weekStartDay
                 if (todayIndex in 0..6) pillAt(todayIndex.toFloat(), todayColor)
                 // Выбранный день рисуется вторым и проезжает поверх «сегодня».
-                pillAt(pillPosition() - weekStartDay, pillColor)
+                pillIndex()?.let { pillAt(it, pillColor) }
             }
             Row(
                 modifier = Modifier
@@ -328,7 +357,9 @@ private fun WeekStrip(
                     DayCell(
                         dayOfWeek = date.format(dayOfWeekFormatter),
                         dayOfMonth = date.format(dayOfMonthFormatter),
-                        isSelected = date == selectedDate,
+                        selection = {
+                            pillIndex()?.let { (1 - abs(it - offset)).coerceIn(0f, 1f) } ?: 0f
+                        },
                         onClick = { onDateSelected(date) },
                     )
                 }
@@ -341,10 +372,11 @@ private fun WeekStrip(
 private fun RowScope.DayCell(
     dayOfWeek: String,
     dayOfMonth: String,
-    isSelected: Boolean,
+    selection: () -> Float,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val t = selection()   // 0f — таблетки нет, 1f — таблетка ровно на этом дне
     Column(
         modifier = Modifier
             .weight(1f)
@@ -357,12 +389,12 @@ private fun RowScope.DayCell(
         Text(
             text = dayOfWeek,
             style = MaterialTheme.typography.labelSmall,
-            color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            color = lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, t),
         )
         Text(
             text = dayOfMonth,
             style = MaterialTheme.typography.titleMedium,
-            color = if (isSelected) colors.onPrimaryContainer else colors.onSurface,
+            color = lerp(colors.onSurface, colors.onPrimaryContainer, t),
             modifier = Modifier.padding(top = MyDayTheme.spacing.xxs),
         )
     }
