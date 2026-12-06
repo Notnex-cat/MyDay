@@ -31,6 +31,7 @@ fun SideMenu(
     ModalNavigationDrawer(
         drawerContent = {
             ModalDrawerSheet(
+                drawerState = drawerState,
                 modifier = Modifier.width(285.dp),
                 drawerContainerColor = MaterialTheme.colorScheme.background,
                 drawerContentColor = MaterialTheme.colorScheme.onBackground,

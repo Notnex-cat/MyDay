@@ -44,7 +44,7 @@ import com.notnex.myday.R
 import com.notnex.myday.neuralnetwork.NNResult
 import com.notnex.myday.neuralnetwork.NNViewModel
 import com.notnex.myday.neuralnetwork.aiErrorText
-import com.notnex.myday.ui.CARD_EXPLODE_BOUNDS_KEY
+import com.notnex.myday.ui.noteCardKey
 import com.notnex.myday.ui.theme.MyDayTheme
 import com.notnex.myday.viewmodel.MyDayViewModel
 import java.time.LocalDate
@@ -91,7 +91,7 @@ fun SharedTransitionScope.DayNote(
             .fillMaxSize()
             .sharedBounds(
                 sharedContentState = rememberSharedContentState(
-                    key = CARD_EXPLODE_BOUNDS_KEY
+                    key = noteCardKey(date)
                 ),
                 animatedVisibilityScope = animatedVisibilityScope
             ),

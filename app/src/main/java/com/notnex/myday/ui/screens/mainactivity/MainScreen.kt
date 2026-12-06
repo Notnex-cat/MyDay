@@ -7,6 +7,8 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -51,6 +53,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -177,9 +181,14 @@ fun SharedTransitionScope.MainScreen(
                         today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
                     },
                 )
+                // Касание у левого края: пока палец не отпустят, дни не листаются, и жест достаётся меню.
+                var touchAtEdge by remember { mutableStateOf(false) }
                 HorizontalPager(
                     state = dayPager,
-                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !touchAtEdge,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .watchEdgeTouch { touchAtEdge = it },
                 ) { page ->
                     DayPage(
                         date = pageDate(page),
@@ -402,6 +411,25 @@ private fun RowScope.DayCell(
 
 // Зазор между соседними днями: и у ячейки, и у таблетки под ней.
 private val DayCellInset = 2.dp
+
+// Доля ширины у левого края, откуда свайп тянет меню, а не листает дни.
+private const val MENU_EDGE_FRACTION = 0.15f
+
+/**
+ * Сообщает, началось ли текущее касание у левого края, и сбрасывает отметку, как только палец
+ * отпустили. Сами события не трогает: смотрит на них раньше всех (проход Initial) и пропускает
+ * дальше, поэтому нажатия и прокрутка работают как обычно.
+ */
+private fun Modifier.watchEdgeTouch(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        onChange(down.position.x < size.width * MENU_EDGE_FRACTION)
+        do {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+        } while (event.changes.any { it.pressed })
+        onChange(false)
+    }
+}
 
 enum class ItemState { Past, Present, Future }
 

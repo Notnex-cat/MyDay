@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +41,8 @@ import com.notnex.myday.data.NOT_RATED
 import com.notnex.myday.data.ScheduleEntity
 import com.notnex.myday.data.TIME_FORMAT
 import com.notnex.myday.data.isRated
-import com.notnex.myday.ui.CARD_EXPLODE_BOUNDS_KEY
 import com.notnex.myday.ui.navigation.toDayNoteRoute
+import com.notnex.myday.ui.noteCardKey
 import com.notnex.myday.ui.theme.MyDayTheme
 import com.notnex.myday.ui.theme.RatingBar
 import com.notnex.myday.ui.theme.ratingColor
@@ -63,97 +62,94 @@ fun SharedTransitionScope.DayPage(
 ) {
 
     val day by remember(date) { myDayViewModel.observeDay(date) }.collectAsStateWithLifecycle(null)
-    val schedule by remember(date) { myDayViewModel.observeSchedule(date) }.collectAsStateWithLifecycle(emptyList())
+    val schedule by remember(date) { myDayViewModel.observeSchedule(date) }.collectAsStateWithLifecycle(
+        emptyList()
+    )
 
-    // Тема могла смениться, пока экран был в фоне (в настройках). Уже созданные элементы
-    // ленивого списка тогда не всегда получают новые цвета — часть карточек оставалась
-    // в старой теме. Ключ по палитре пересоздаёт список целиком; цена — прокрутка наверх.
-    key(MyDayTheme.palette) {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            val note = day?.note.orEmpty()
-            val aiFeedback = day?.aiFeedback.orEmpty()
-            item(key = "rating") {
-                MainCard {
-                    DayRating(
-                        rating = day?.score ?: NOT_RATED,
-                        onRatingChanged = {
-                            myDayViewModel.setRating(
-                                date,
-                                it
-                            )
-                        },
-                    )
-                }
-            }
-            item(key = "note") {
-                MainCard(
-                    // У заголовка titleMedium высокая строка, над буквами уже есть воздух.
-                    topPadding = MyDayTheme.spacing.xs,
-                    modifier = Modifier
-                        .sharedBounds(
-                            sharedContentState = rememberSharedContentState(
-                                key = CARD_EXPLODE_BOUNDS_KEY
-                            ), animatedVisibilityScope = animatedVisibilityScope
+    LazyColumn(modifier = Modifier.fillMaxSize()) {
+        val note = day?.note.orEmpty()
+        val aiFeedback = day?.aiFeedback.orEmpty()
+        item(key = "rating") {
+            MainCard {
+                DayRating(
+                    rating = day?.score ?: NOT_RATED,
+                    onRatingChanged = {
+                        myDayViewModel.setRating(
+                            date,
+                            it
                         )
-                        .clickable { navController.navigate(date.toDayNoteRoute()) },
+                    },
+                )
+            }
+        }
+        item(key = "note") {
+            MainCard(
+                // У заголовка titleMedium высокая строка, над буквами уже есть воздух.
+                topPadding = MyDayTheme.spacing.xs,
+                modifier = Modifier
+                    .sharedBounds(
+                        sharedContentState = rememberSharedContentState(
+                            key = noteCardKey(date)
+                        ), animatedVisibilityScope = animatedVisibilityScope
+                    )
+                    .clickable { navController.navigate(date.toDayNoteRoute()) },
+            ) {
+                Text(
+                    text = stringResource(R.string.day_note_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = note.ifEmpty { stringResource(R.string.write_something) },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (note.isEmpty()) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = MyDayTheme.spacing.xs),
+                )
+            }
+        }
+        if (aiFeedback.isNotEmpty()) {
+            item(key = "assistant") {
+                MainCard(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                    modifier = Modifier.clickable {
+                        navController.navigate(
+                            date.toDayNoteRoute()
+                        )
+                    },
                 ) {
                     Text(
-                        text = stringResource(R.string.day_note_title),
-                        style = MaterialTheme.typography.titleMedium,
+                        text = "✦ " + stringResource(R.string.assistant_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
                     Text(
-                        text = note.ifEmpty { stringResource(R.string.write_something) },
+                        text = aiFeedback.withoutMarkdown(),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (note.isEmpty()) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = MyDayTheme.spacing.xs),
                     )
                 }
             }
-            if (aiFeedback.isNotEmpty()) {
-                item(key = "assistant") {
-                    MainCard(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.clickable {
-                            navController.navigate(
-                                date.toDayNoteRoute()
-                            )
-                        },
-                    ) {
-                        Text(
-                            text = "✦ " + stringResource(R.string.assistant_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        Text(
-                            text = aiFeedback.withoutMarkdown(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = MyDayTheme.spacing.xs),
-                        )
-                    }
-                }
-            }
-            item {
-                Text(
-                    modifier = Modifier.padding(
-                        start = MyDayTheme.spacing.md, end = MyDayTheme.spacing.md
-                    ),
-                    text = stringResource(R.string.schedule),
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-            scheduleItems(
-                date = date,
-                time = now,
-                schedule = schedule,
-                onItemClick = onItemClick
+        }
+        item {
+            Text(
+                modifier = Modifier.padding(
+                    start = MyDayTheme.spacing.md, end = MyDayTheme.spacing.md
+                ),
+                text = stringResource(R.string.schedule),
+                style = MaterialTheme.typography.titleMedium
             )
         }
+        scheduleItems(
+            date = date,
+            time = now,
+            schedule = schedule,
+            onItemClick = onItemClick
+        )
     }
 }
 

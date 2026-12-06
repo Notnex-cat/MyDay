@@ -30,14 +30,15 @@ import com.notnex.myday.ui.screens.mainactivity.MainScreen
 import com.notnex.myday.ui.screens.mainactivity.ScheduleScreen
 import com.notnex.myday.ui.theme.MyDayTheme
 import dagger.hilt.android.AndroidEntryPoint
+import java.time.LocalDate
 import javax.inject.Inject
 
-const val CARD_EXPLODE_BOUNDS_KEY = "CARD_EXPLODE_BOUNDS_KEY"
+// Ключ общей анимации у каждой даты свой: дни — страницы пейджера, во время свайпа живы
+// две карточки заметки, и с одним ключом Compose не знал бы, из какой раскрывать заметку.
+fun noteCardKey(date: LocalDate) = "note-card-$date"
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-
-
     @Inject
     lateinit var settingsRepository: SettingsRepository
 
