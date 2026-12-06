@@ -4,10 +4,9 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -45,6 +44,10 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -162,6 +165,9 @@ fun SharedTransitionScope.MainScreen(
                 WeekStrip(
                     selectedDate = selectedDate,
                     onDateSelected = myDayViewModel::setSelectedDate,
+                    pillPosition = {
+                        today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
+                    },
                 )
                 HorizontalPager(
                     state = dayPager,
@@ -264,11 +270,16 @@ private fun MainTopBar(
 private fun WeekStrip(
     selectedDate: LocalDate,
     onDateSelected: (LocalDate) -> Unit,
-    modifier: Modifier = Modifier,
+    pillPosition: () -> Float,
+    modifier: Modifier = Modifier
 ) {
     val pagerState = rememberPagerState(initialPage = WEEKS_BACK) { WEEK_PAGES }
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now()
+
+    val sidePadding = MyDayTheme.spacing.sm
+    val pillColor = MaterialTheme.colorScheme.primaryContainer
+    val todayColor = MaterialTheme.colorScheme.secondaryContainer
 
     // Форматтеры и начало первой недели считаются один раз, а не при каждой перерисовке.
     val dayOfWeekFormatter = remember(locale) { DateTimeFormatter.ofPattern("E", locale) } // «Пн»
@@ -282,20 +293,45 @@ private fun WeekStrip(
     HorizontalPager(state = pagerState, modifier = modifier) { page ->
         val weekStart = firstWeekStart.plusWeeks(page.toLong())
         // Равные ячейки (weight) — «таблетка» выбранного дня одной ширины в любом месте недели.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MyDayTheme.spacing.sm)
-        ) {
-            for (offset in 0L..6L) {
-                val date = weekStart.plusDays(offset)
-                DayCell(
-                    dayOfWeek = date.format(dayOfWeekFormatter),
-                    dayOfMonth = date.format(dayOfMonthFormatter),
-                    isSelected = date == selectedDate,
-                    isToday = date == today,
-                    onClick = { onDateSelected(date) },
+        Box {
+            // Фон дней рисуется здесь, а не в ячейках: таблетка выбранного дня едет вслед за
+            // пальцем между ячейками. clipToBounds — чтобы таблетка соседней недели не заезжала
+            // на эту, пока листается сама неделя.
+            Canvas(Modifier.matchParentSize().clipToBounds()) {
+                val padding = sidePadding.toPx()
+                val inset = DayCellInset.toPx()
+                val cellWidth = (size.width - 2 * padding) / 7
+                val pillSize = Size(cellWidth - 2 * inset, size.height)
+                val corner = CornerRadius(minOf(pillSize.width, pillSize.height) / 2)
+                val weekStartDay = weekStart.toEpochDay()
+
+                // index дробный: 2.5 — таблетка посередине между средой и четвергом.
+                fun pillAt(index: Float, color: Color) = drawRoundRect(
+                    color = color,
+                    topLeft = Offset(padding + index * cellWidth + inset, 0f),
+                    size = pillSize,
+                    cornerRadius = corner,
                 )
+
+                val todayIndex = today.toEpochDay() - weekStartDay
+                if (todayIndex in 0..6) pillAt(todayIndex.toFloat(), todayColor)
+                // Выбранный день рисуется вторым и проезжает поверх «сегодня».
+                pillAt(pillPosition() - weekStartDay, pillColor)
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MyDayTheme.spacing.sm)
+            ) {
+                for (offset in 0L..6L) {
+                    val date = weekStart.plusDays(offset)
+                    DayCell(
+                        dayOfWeek = date.format(dayOfWeekFormatter),
+                        dayOfMonth = date.format(dayOfMonthFormatter),
+                        isSelected = date == selectedDate,
+                        onClick = { onDateSelected(date) },
+                    )
+                }
             }
         }
     }
@@ -306,25 +342,14 @@ private fun RowScope.DayCell(
     dayOfWeek: String,
     dayOfMonth: String,
     isSelected: Boolean,
-    isToday: Boolean,
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val background by animateColorAsState(
-        targetValue = when {
-            isSelected -> colors.primaryContainer
-            isToday -> colors.secondaryContainer
-            else -> Color.Transparent
-        },
-        animationSpec = tween(durationMillis = 300),
-        label = "dayBackground",
-    )
     Column(
         modifier = Modifier
             .weight(1f)
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = DayCellInset)
             .clip(CircleShape)
-            .background(background)
             .clickable(onClick = onClick)
             .padding(vertical = MyDayTheme.spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -342,6 +367,9 @@ private fun RowScope.DayCell(
         )
     }
 }
+
+// Зазор между соседними днями: и у ячейки, и у таблетки под ней.
+private val DayCellInset = 2.dp
 
 enum class ItemState { Past, Present, Future }
 
