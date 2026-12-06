@@ -48,7 +48,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -72,6 +72,8 @@ fun AuthScreen(
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    // context.getString в композиции не видит смены конфигурации, новый lint Compose это запрещает.
+    val webClientId = stringResource(R.string.web_client_id)
     //val auth = remember { Firebase.auth }
 
     val focusManager = LocalFocusManager.current
@@ -158,7 +160,7 @@ fun AuthScreen(
                             host,
                             GetCredentialRequest.Builder()
                                 .addCredentialOption(
-                                    GetSignInWithGoogleOption.Builder(context.getString(R.string.web_client_id)).build()
+                                    GetSignInWithGoogleOption.Builder(webClientId).build()
                                 )
                                 .build()
                         )
