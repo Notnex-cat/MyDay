@@ -86,13 +86,15 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.seconds
 
-// Полоса недель: 5 недель назад, текущая и 4 вперёд.
-private const val WEEKS_BACK = 5
-private const val WEEK_PAGES = 10
 private const val WEEK_SCROLL_MS = 450
 
 private const val DAY_PAGES = 20_000
 private const val TODAY_PAGE = DAY_PAGES / 2
+
+// Полоса недель покрывает те же дни, что листалка дней, текущая неделя — посередине.
+// +1: при делении на 7 остаток дней не теряется.
+private const val WEEKS_BACK = TODAY_PAGE / 7 + 1
+private const val WEEK_PAGES = 2 * WEEKS_BACK + 1
 
 /**
  * Главный экран собран из небольших функций. Состояние читается здесь, а вниз уходят
