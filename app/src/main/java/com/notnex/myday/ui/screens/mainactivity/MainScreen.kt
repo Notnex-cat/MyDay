@@ -7,6 +7,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -93,8 +96,8 @@ private const val TODAY_PAGE = DAY_PAGES / 2
 
 // Полоса недель покрывает те же дни, что листалка дней, текущая неделя — посередине.
 // +1: при делении на 7 остаток дней не теряется.
-private const val WEEKS_BACK = TODAY_PAGE / 7 + 1
-private const val WEEK_PAGES = 2 * WEEKS_BACK + 1
+private const val THIS_WEEK_PAGE = TODAY_PAGE / 7 + 1
+private const val WEEK_PAGES = 2 * THIS_WEEK_PAGE + 1
 
 /**
  * Главный экран собран из небольших функций. Состояние читается здесь, а вниз уходят
@@ -130,6 +133,25 @@ fun SharedTransitionScope.MainScreen(
     var addItemOpened by rememberSaveable { mutableStateOf<Boolean>(false) }
 
 
+    // Состояние полосы недели живёт здесь: по её странице шапка пишет месяц
+    val locale = LocalConfiguration.current.locales[0]
+    val today = remember { LocalDate.now() }
+    val weekPager = rememberPagerState(initialPage = THIS_WEEK_PAGE) { WEEK_PAGES }
+
+    val firstWeekStart = remember(today, locale) {
+        // previousOrSame верен и там, где неделя начинается с воскресенья.
+        today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
+            .minusWeeks(THIS_WEEK_PAGE.toLong())
+    }
+
+    val monthFormatter = remember(locale) { DateTimeFormatter.ofPattern("LLLL", locale) }
+    val monthTitle by remember(firstWeekStart, monthFormatter) {
+        derivedStateOf {
+            val thursday = firstWeekStart.plusWeeks(weekPager.currentPage.toLong()).plusDays(3)
+            val month = thursday.format(monthFormatter).replaceFirstChar { it.titlecase(locale) }
+            if (thursday.year == today.year) month else "$month ${thursday.year}"
+        }
+    }
 
     SideMenu(
         drawerState = drawerState,
@@ -140,6 +162,7 @@ fun SharedTransitionScope.MainScreen(
     ) {
         Scaffold(topBar = {
             MainTopBar(
+                monthTitle,
                 avatarUrl = authState.user?.profilePictureUrl,
                 onMenuClick = {
                     scope.launch {
@@ -147,6 +170,13 @@ fun SharedTransitionScope.MainScreen(
                     }
                 },
                 onAccountClick = openSettings,
+                onTitleClick = {},
+                onTitleLongClick = {
+                    myDayViewModel.setSelectedDate(today)
+                    // Если сегодня уже выбрано, а полосу увели листанием, дата не меняется
+                    // и полоса сама не вернётся.
+                    scope.launch { weekPager.animateScrollToPage(THIS_WEEK_PAGE, animationSpec = tween(WEEK_SCROLL_MS)) }
+                },
             )
         }, floatingActionButton = {
             CustomFloatingActionButton(
@@ -156,8 +186,6 @@ fun SharedTransitionScope.MainScreen(
                 fabIcon = Icons.Default.Add
             )
         }) { innerPadding ->
-
-            val today = remember { LocalDate.now() }
             val dayPager = rememberPagerState(
                 initialPage = TODAY_PAGE + ChronoUnit.DAYS.between(today, selectedDate).toInt()
             ) { DAY_PAGES }
@@ -182,6 +210,8 @@ fun SharedTransitionScope.MainScreen(
                     pillPosition = {
                         today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
                     },
+                    pagerState = weekPager,
+                    firstWeekStart = firstWeekStart
                 )
                 // Касание у левого края: пока палец не отпустят, дни не листаются, и жест достаётся меню.
                 var touchAtEdge by remember { mutableStateOf(false) }
@@ -246,16 +276,23 @@ fun SharedTransitionScope.MainScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainTopBar(
+    title: String,
     avatarUrl: String?,
     onMenuClick: () -> Unit,
     onAccountClick: () -> Unit,
+    onTitleClick: () -> Unit,
+    onTitleLongClick: () -> Unit
 ) {
     TopAppBar(
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = MaterialTheme.colorScheme.background
         ), title = {
             Text(
-                text = stringResource(R.string.app_name),
+                modifier = Modifier.combinedClickable(
+                    onClick = onTitleClick,
+                    onLongClick = onTitleLongClick
+                ),
+                text = title,
                 style = MaterialTheme.typography.titleLarge
             )
         }, navigationIcon = { // кнопка бокового меню
@@ -289,9 +326,10 @@ private fun MainTopBar(
 private fun WeekStrip(
     onDateSelected: (LocalDate) -> Unit,
     pillPosition: () -> Float,
+    pagerState: PagerState,
+    firstWeekStart: LocalDate,
     modifier: Modifier = Modifier,
 ) {
-    val pagerState = rememberPagerState(initialPage = WEEKS_BACK) { WEEK_PAGES }
     val locale = LocalConfiguration.current.locales[0]
     val today = LocalDate.now()
 
@@ -299,20 +337,17 @@ private fun WeekStrip(
     val pillColor = MaterialTheme.colorScheme.primaryContainer
     val todayColor = MaterialTheme.colorScheme.secondaryContainer
 
-    // Форматтеры и начало первой недели считаются один раз, а не при каждой перерисовке.
+    // Форматтеры считаются один раз, а не при каждой перерисовке.
     val dayOfWeekFormatter = remember(locale) { DateTimeFormatter.ofPattern("E", locale) } // «Пн»
     val dayOfMonthFormatter = remember(locale) { DateTimeFormatter.ofPattern("d", locale) } // «26»
-    val firstWeekStart = remember(today, locale) {
-        // previousOrSame верен и там, где неделя начинается с воскресенья.
-        today.with(TemporalAdjusters.previousOrSame(WeekFields.of(locale).firstDayOfWeek))
-            .minusWeeks(WEEKS_BACK.toLong())
-    }
 
     LaunchedEffect(pagerState) {
         // Неделя листается, как только таблетка ближе к дню другой недели, ещё во время свайпа:
         // settledPage пейджера дней меняется только после долгого хвоста его анимации.
         snapshotFlow { pillPosition().roundToLong() }
-            .map { day -> ChronoUnit.WEEKS.between(firstWeekStart, LocalDate.ofEpochDay(day)).toInt() }
+            .map { day ->
+                ChronoUnit.WEEKS.between(firstWeekStart, LocalDate.ofEpochDay(day)).toInt()
+            }
             .distinctUntilChanged()
             .collectLatest { target ->
                 // Пружина по умолчанию проскакивает неделю слишком резко.

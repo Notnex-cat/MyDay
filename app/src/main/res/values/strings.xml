@@ -17,6 +17,8 @@
     <string name="save">Save</string>
     <string name="ok">OK</string>
     <string name="cancel">Cancel</string>
+    <string name="today">Today</string>
+    <string name="choose_day">Choose a day</string>
     <string name="create_schedule">Create schedule</string>
     <string name="new_reminder">New reminder</string>
     <string name="create_reminder">Create Reminder</string>
