@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -73,10 +74,15 @@ import com.notnex.myday.data.NOT_RATED
 import com.notnex.myday.ui.Settings
 import com.notnex.myday.ui.theme.MyDayTheme
 import com.notnex.myday.viewmodel.MyDayViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
@@ -89,7 +95,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.time.Duration.Companion.seconds
 
-private const val WEEK_SCROLL_MS = 450
+private const val WEEK_SCROLL_MS = 375
 
 private const val DAY_PAGES = 20_000
 private const val TODAY_PAGE = DAY_PAGES / 2
@@ -191,25 +197,66 @@ fun SharedTransitionScope.MainScreen(
             ) { DAY_PAGES }
             val pageDate = { page: Int -> today.plusDays((page - TODAY_PAGE).toLong()) }
 
-            // новое: перелистнул → выбранный день меняется
+            // Перелистнул → выбранный день меняется. Только когда лента стоит: в начале каждой
+            // прокрутки пейджер переписывает settledPage, и при нажатии на день, пока лента ещё едет,
+            // это выглядело бы как свайп на промежуточный день.
             LaunchedEffect(dayPager) {
-                snapshotFlow { dayPager.settledPage }.collect { page ->
-                    myDayViewModel.setSelectedDate(pageDate(page))
-                }
+                snapshotFlow { dayPager.settledPage.takeUnless { dayPager.isScrollInProgress } }
+                    .filterNotNull()
+                    .collect { page -> myDayViewModel.setSelectedDate(pageDate(page)) }
             }
 
-            // новое: нажал день в неделе → листалка едет к нему
+            // Положение ленты дней в днях от эпохи, дробное: 2.5 — между двумя днями.
+            val pagerPosition = {
+                today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
+            }
+            // Пока день выбран нажатием, таблетка едет своей анимацией, а не за лентой: лента дальше
+            // 3 страниц сначала перескакивает почти к цели (так не собираются промежуточные дни),
+            // и таблетка за ней прыгала бы.
+            val pillAnimation = remember { Animatable(0f) }
+            var pillAnimating by remember { mutableStateOf(false) }
+
+            // Дату выбрали не свайпом (день в полосе, долгое нажатие на месяц) → лента дней едет к ней.
             LaunchedEffect(selectedDate) {
                 val target = TODAY_PAGE + ChronoUnit.DAYS.between(today, selectedDate).toInt()
-                if (target != dayPager.currentPage) dayPager.animateScrollToPage(target)
+                // Свайп: лента уже на месте, и таблетка вместе с ней.
+                if (!pillAnimating && target == dayPager.currentPage) return@LaunchedEffect
+                // Дальше недели таблетке незачем проезжать все дни: она встанет вместе с лентой,
+                // а полоса недели докрутится сама.
+                if (abs(target - dayPager.currentPage) > 7) {
+                    pillAnimating = false
+                    dayPager.animateScrollToPage(target)
+                    return@LaunchedEffect
+                }
+                // Нажали другой день, пока таблетка ещё едет, — продолжает с того места, где она сейчас.
+                pillAnimation.snapTo(if (pillAnimating) pillAnimation.value else pagerPosition())
+                pillAnimating = true
+                try {
+                    coroutineScope {
+                        // Одна длительность у таблетки и ленты: приезжают вместе. Пружина по умолчанию
+                        // слишком резко срывается с места.
+                        val pill = launch {
+                            pillAnimation.animateTo(selectedDate.toEpochDay().toFloat(), tween(WEEK_SCROLL_MS))
+                        }
+                        try {
+                            dayPager.animateScrollToPage(target, animationSpec = tween(WEEK_SCROLL_MS))
+                        } catch (e: CancellationException) {
+                            // Ленту перехватил палец: таблетка дальше идёт за ним.
+                            pill.cancel()
+                            throw e
+                        }
+                    }
+                } finally {
+                    // Если эффект отменило новое нажатие, таблетку не отдаём ленте: следующее нажатие
+                    // продолжит её анимацию без скачка.
+                    if (currentCoroutineContext().isActive) pillAnimating = false
+                }
             }
 
             Column(modifier = Modifier.padding(innerPadding)) {
                 WeekStrip(
                     onDateSelected = myDayViewModel::setSelectedDate,
-                    pillPosition = {
-                        today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
-                    },
+                    pillPosition = { if (pillAnimating) pillAnimation.value else pagerPosition() },
                     pagerState = weekPager,
                     firstWeekStart = firstWeekStart
                 )
