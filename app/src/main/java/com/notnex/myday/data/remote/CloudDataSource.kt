@@ -2,6 +2,7 @@ package com.notnex.myday.data.remote
 
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.channels.Channel
@@ -96,7 +97,8 @@ class CloudDataSource @Inject constructor(
         query: Query,
         clazz: Class<T>
     ): Flow<RemoteChanges<T>> = callbackFlow {
-        val registration = query.addSnapshotListener { snapshot, error ->
+        // без него не приходит снимок с изменённым только isFromCache, и SyncManager не дождётся серверного снимка
+        val registration = query.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
                 close(error)
                 return@addSnapshotListener
