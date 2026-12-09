@@ -23,6 +23,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Menu
@@ -491,11 +492,10 @@ private fun WeekStrip(
 private fun RowScope.DayCell(
     dayOfWeek: String,
     dayOfMonth: String,
-    selection: () -> Float,
+    selection: () -> Float, //0f — таблетки нет, 1f — таблетка ровно на этом дне
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val t = selection()   // 0f — таблетки нет, 1f — таблетка ровно на этом дне
     Column(
         modifier = Modifier
             .weight(1f)
@@ -505,15 +505,15 @@ private fun RowScope.DayCell(
             .padding(vertical = MyDayTheme.spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
+        BasicText(
             text = dayOfWeek,
             style = MaterialTheme.typography.labelSmall,
-            color = lerp(colors.onSurfaceVariant, colors.onPrimaryContainer, t),
+            color = {lerp( colors.onSurfaceVariant, colors.onPrimaryContainer, selection())},
         )
-        Text(
+        BasicText(
             text = dayOfMonth,
             style = MaterialTheme.typography.titleMedium,
-            color = lerp(colors.onSurface, colors.onPrimaryContainer, t),
+            color = {lerp(colors.onSurface, colors.onPrimaryContainer, selection())},
             modifier = Modifier.padding(top = MyDayTheme.spacing.xxs),
         )
     }
