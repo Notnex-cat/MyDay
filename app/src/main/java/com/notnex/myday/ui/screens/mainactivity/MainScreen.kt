@@ -74,7 +74,6 @@ import com.notnex.myday.data.NOT_RATED
 import com.notnex.myday.ui.Settings
 import com.notnex.myday.ui.theme.MyDayTheme
 import com.notnex.myday.viewmodel.MyDayViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -181,7 +180,12 @@ fun SharedTransitionScope.MainScreen(
                     myDayViewModel.setSelectedDate(today)
                     // Если сегодня уже выбрано, а полосу увели листанием, дата не меняется
                     // и полоса сама не вернётся.
-                    scope.launch { weekPager.animateScrollToPage(THIS_WEEK_PAGE, animationSpec = tween(WEEK_SCROLL_MS)) }
+                    scope.launch {
+                        weekPager.animateScrollToPage(
+                            THIS_WEEK_PAGE,
+                            animationSpec = tween(WEEK_SCROLL_MS)
+                        )
+                    }
                 },
             )
         }, floatingActionButton = {
@@ -198,65 +202,79 @@ fun SharedTransitionScope.MainScreen(
             val pageDate = { page: Int -> today.plusDays((page - TODAY_PAGE).toLong()) }
 
             // Перелистнул → выбранный день меняется. Только когда лента стоит: в начале каждой
-            // прокрутки пейджер переписывает settledPage, и при нажатии на день, пока лента ещё едет,
-            // это выглядело бы как свайп на промежуточный день.
+            // прокрутки пейджер переписывает settledPage на день, мимо которого она едет, и нажатие
+            // на день, пока лента ещё в пути, выглядело бы как свайп на этот промежуточный день.
             LaunchedEffect(dayPager) {
-                snapshotFlow { dayPager.settledPage.takeUnless { dayPager.isScrollInProgress } }
+                snapshotFlow { if (dayPager.isScrollInProgress) null else dayPager.settledPage }
                     .filterNotNull()
                     .collect { page -> myDayViewModel.setSelectedDate(pageDate(page)) }
             }
 
-            // Положение ленты дней в днях от эпохи, дробное: 2.5 — между двумя днями.
+            // Пока день выбран нажатием, таблетка едет своей анимацией (anim), а не за лентой:
+            // лента дальше 3 страниц сначала перескакивает почти к цели, и таблетка прыгала бы с ней.
+            // going — таблетка сейчас едет своей анимацией.
+            val anim = remember { Animatable(0f) }
+            var going by remember { mutableStateOf(false) }
+
+            // Положение ленты в днях от эпохи, дробное: 2.5 — между двумя днями. Лямбда, а не
+            // значение: лента двигается каждый кадр без перекомпозиции, и считать нужно в момент вызова.
             val pagerPosition = {
                 today.toEpochDay() + (dayPager.currentPage - TODAY_PAGE) + dayPager.currentPageOffsetFraction
             }
-            // Пока день выбран нажатием, таблетка едет своей анимацией, а не за лентой: лента дальше
-            // 3 страниц сначала перескакивает почти к цели (так не собираются промежуточные дни),
-            // и таблетка за ней прыгала бы.
-            val pillAnimation = remember { Animatable(0f) }
-            var pillAnimating by remember { mutableStateOf(false) }
 
-            // Дату выбрали не свайпом (день в полосе, долгое нажатие на месяц) → лента дней едет к ней.
+            // Дату выбрали не свайпом (день в полосе, долгое нажатие на месяц) → лента едет к ней.
             LaunchedEffect(selectedDate) {
                 val target = TODAY_PAGE + ChronoUnit.DAYS.between(today, selectedDate).toInt()
-                // Свайп: лента уже на месте, и таблетка вместе с ней.
-                if (!pillAnimating && target == dayPager.currentPage) return@LaunchedEffect
-                // Дальше недели таблетке незачем проезжать все дни: она встанет вместе с лентой,
-                // а полоса недели докрутится сама.
-                if (abs(target - dayPager.currentPage) > 7) {
-                    pillAnimating = false
-                    dayPager.animateScrollToPage(target)
-                    return@LaunchedEffect
-                }
-                // Нажали другой день, пока таблетка ещё едет, — продолжает с того места, где она сейчас.
-                pillAnimation.snapTo(if (pillAnimating) pillAnimation.value else pagerPosition())
-                pillAnimating = true
-                try {
-                    coroutineScope {
-                        // Одна длительность у таблетки и ленты: приезжают вместе. Пружина по умолчанию
-                        // слишком резко срывается с места.
-                        val pill = launch {
-                            pillAnimation.animateTo(selectedDate.toEpochDay().toFloat(), tween(WEEK_SCROLL_MS))
-                        }
+                when {
+                    // Дату поменял свайп: лента уже на месте, таблетка вместе с ней. Если таблетка
+                    // ещё едет своей анимацией, она не на месте, даже когда лента уже доехала.
+                    target == dayPager.currentPage && !going -> {}
+
+                    // Дальше недели таблетке незачем проезжать все дни: она идёт за лентой, а та
+                    // перескакивает почти к цели. Флаг опускаем и здесь: прошлое нажатие могло
+                    // оборваться посреди анимации, оставив его поднятым.
+                    abs(target - dayPager.currentPage) > 7 -> {
+                        going = false
+                        dayPager.animateScrollToPage(target)
+                    }
+                    else -> {
+                        // Нажали другой день, пока таблетка ещё едет, — продолжает с того места, где она
+                        // сейчас. Иначе — с места на ленте: в anim осталось значение прошлой анимации.
+                        anim.snapTo(if (going) anim.value else pagerPosition())
+                        going = true
                         try {
-                            dayPager.animateScrollToPage(target, animationSpec = tween(WEEK_SCROLL_MS))
-                        } catch (e: CancellationException) {
-                            // Ленту перехватил палец: таблетка дальше идёт за ним.
-                            pill.cancel()
-                            throw e
+                            // Таблетка и лента едут одновременно и с одной длительностью, поэтому
+                            // приезжают вместе. Лента — в теле coroutineScope, а не в своём launch:
+                            // палец, перехватив ленту, отменяет её анимацию исключением, и рамка
+                            // отменяет вместе с ней анимацию таблетки.
+                            coroutineScope {
+                                launch {
+                                    anim.animateTo(
+                                        selectedDate.toEpochDay().toFloat(),
+                                        tween(WEEK_SCROLL_MS)
+                                    )
+                                }
+                                dayPager.animateScrollToPage(
+                                    target,
+                                    animationSpec = tween(WEEK_SCROLL_MS)
+                                )
+                            }
+                        } finally {
+                            // Доехали или ленту перехватил палец (эффект при этом жив) — таблетка снова
+                            // идёт за лентой. Если эффект отменило новое нажатие, флаг не опускаем:
+                            // следующая анимация продолжит с anim.value, а не прыгнет туда, где лента.
+                            if (currentCoroutineContext().isActive) going = false
                         }
                     }
-                } finally {
-                    // Если эффект отменило новое нажатие, таблетку не отдаём ленте: следующее нажатие
-                    // продолжит её анимацию без скачка.
-                    if (currentCoroutineContext().isActive) pillAnimating = false
                 }
             }
 
             Column(modifier = Modifier.padding(innerPadding)) {
                 WeekStrip(
                     onDateSelected = myDayViewModel::setSelectedDate,
-                    pillPosition = { if (pillAnimating) pillAnimation.value else pagerPosition() },
+                    pillPosition = {
+                        if (going) anim.value else pagerPosition()
+                    },
                     pagerState = weekPager,
                     firstWeekStart = firstWeekStart
                 )
@@ -291,7 +309,13 @@ fun SharedTransitionScope.MainScreen(
                 initialNote = item.note,
                 initialScore = item.score,
                 onSave = { newName, newTime, newNote, newScore ->
-                    myDayViewModel.updateScheduleItem(item.id, newName, newTime, newNote, newScore)
+                    myDayViewModel.updateScheduleItem(
+                        item.id,
+                        newName,
+                        newTime,
+                        newNote,
+                        newScore
+                    )
                     editingId = null
                 },
                 onDismiss = { editingId = null },
@@ -385,8 +409,10 @@ private fun WeekStrip(
     val todayColor = MaterialTheme.colorScheme.secondaryContainer
 
     // Форматтеры считаются один раз, а не при каждой перерисовке.
-    val dayOfWeekFormatter = remember(locale) { DateTimeFormatter.ofPattern("E", locale) } // «Пн»
-    val dayOfMonthFormatter = remember(locale) { DateTimeFormatter.ofPattern("d", locale) } // «26»
+    val dayOfWeekFormatter =
+        remember(locale) { DateTimeFormatter.ofPattern("E", locale) } // «Пн»
+    val dayOfMonthFormatter =
+        remember(locale) { DateTimeFormatter.ofPattern("d", locale) } // «26»
 
     LaunchedEffect(pagerState) {
         // Неделя листается, как только таблетка ближе к дню другой недели, ещё во время свайпа:
@@ -504,16 +530,18 @@ private const val MENU_EDGE_FRACTION = 0.15f
  * отпустили. Сами события не трогает: смотрит на них раньше всех (проход Initial) и пропускает
  * дальше, поэтому нажатия и прокрутка работают как обычно.
  */
-private fun Modifier.watchEdgeTouch(onChange: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        onChange(down.position.x < size.width * MENU_EDGE_FRACTION)
-        do {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-        } while (event.changes.any { it.pressed })
-        onChange(false)
+private fun Modifier.watchEdgeTouch(onChange: (Boolean) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down =
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onChange(down.position.x < size.width * MENU_EDGE_FRACTION)
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+            } while (event.changes.any { it.pressed })
+            onChange(false)
+        }
     }
-}
 
 enum class ItemState { Past, Present, Future }
 
