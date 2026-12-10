@@ -2,7 +2,7 @@ package com.notnex.myday.data.remote
 
 import com.notnex.myday.data.MyDayEntity
 import com.notnex.myday.data.ScheduleEntity
-import com.notnex.myday.data.TIME_FORMAT
+import com.notnex.myday.ai.TIME_FORMAT
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeParseException

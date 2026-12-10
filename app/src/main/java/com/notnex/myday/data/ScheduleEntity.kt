@@ -5,7 +5,7 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.notnex.myday.neuralnetwork.ScheduleItem
+import com.notnex.myday.ai.ScheduleItem
 import java.time.LocalDate
 import java.time.LocalTime
 

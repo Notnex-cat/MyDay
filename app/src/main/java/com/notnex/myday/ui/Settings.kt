@@ -16,16 +16,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.notnex.myday.auth.AuthViewModel
-import com.notnex.myday.data.SettingsRepository
+import com.notnex.myday.settings.SettingsRepository
 import com.notnex.myday.ui.navigation.AiSettingsRoute
 import com.notnex.myday.ui.navigation.AuthRoute
 import com.notnex.myday.ui.navigation.SettingsRoute
-import com.notnex.myday.ui.screens.settingsactivity.AiSettingsScreen
-import com.notnex.myday.ui.screens.settingsactivity.AuthScreen
-import com.notnex.myday.ui.screens.settingsactivity.SettingsScreen
+import com.notnex.myday.ai.AiSettingsScreen
+import com.notnex.myday.auth.AuthScreen
+import com.notnex.myday.settings.SettingsScreen
 import com.notnex.myday.ui.theme.MyDayTheme
-import com.notnex.myday.viewmodel.AiSettingsViewModel
-import com.notnex.myday.viewmodel.SettingsViewModel
+import com.notnex.myday.ai.AiSettingsViewModel
+import com.notnex.myday.settings.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 

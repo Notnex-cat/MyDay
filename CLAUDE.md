@@ -19,7 +19,7 @@ MyDay — Android-приложение (Kotlin, Jetpack Compose, один мод
 ./gradlew installDebug                  # сборка и установка на подключённое устройство
 ./gradlew lintDebug                     # lint
 ./gradlew testDebugUnitTest             # unit-тесты
-./gradlew testDebugUnitTest --tests "com.notnex.myday.notification.ReminderSchedulerTest"   # один тест
+./gradlew testDebugUnitTest --tests "com.notnex.myday.reminders.ReminderSchedulerTest"   # один тест
 ./gradlew connectedDebugAndroidTest     # инструментальные тесты, нужно устройство
 ./gradlew signingReport                 # отпечатки ключей подписи для Firebase
 ```

@@ -9,7 +9,7 @@ import com.notnex.myday.data.remote.MyScheduleFirebaseDTO
 import com.notnex.myday.data.remote.toDto
 import com.notnex.myday.data.remote.toEntityOrNull
 import com.notnex.myday.di.ApplicationScope
-import com.notnex.myday.neuralnetwork.ScheduleItem
+import com.notnex.myday.ai.ScheduleItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

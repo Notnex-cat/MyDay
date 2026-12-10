@@ -33,10 +33,10 @@
         </activity>
 
         <!-- Будильники напоминаний; вызывает только система через наш PendingIntent -->
-        <receiver android:name=".notification.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".reminders.ReminderReceiver" android:exported="false" />
         <!-- Возвращает будильники после перезагрузки и обновления; exported, потому что события шлёт система -->
         <receiver
-            android:name=".notification.BootReceiver"
+            android:name=".reminders.BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

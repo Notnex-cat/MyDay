@@ -3,7 +3,7 @@ package com.notnex.myday
 import android.app.Application
 import android.util.Log
 import com.notnex.myday.di.ApplicationScope
-import com.notnex.myday.notification.ReminderScheduler
+import com.notnex.myday.reminders.ReminderScheduler
 import com.notnex.myday.sync.SyncManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
